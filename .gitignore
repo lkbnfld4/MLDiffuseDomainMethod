@@ -1,0 +1,13 @@
+# python
+.venv
+__pycache__/
+.ruff_cache
+
+# DUNE
+dgfparser.log
+*.vtu
+
+# generated datasets
+./data/
+*.h5
+*.png

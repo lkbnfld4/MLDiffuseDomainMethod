@@ -1,0 +1,26 @@
+output_path: data/thermal_ddm_quick.h5
+gallery_path: assets/dataset_gallery_quick.png
+
+grid_size: 64
+lower: [-1.0, -1.0]
+upper: [1.0, 1.0]
+num_balls: 1
+seed: 100
+pde:
+  cooling_rate: 2.0
+  alpha: 1.0
+  source_value: 10.0
+  epsilon_factor: 3.5
+
+splits:
+  train1:
+    n_samples: 12
+    radius_range: [0.12, 0.35]
+    wall_margin: 0.14
+    min_gap: 0.08
+  train2:
+    num_balls: 2
+    n_samples: 12
+    radius_range: [0.12, 0.35]
+    wall_margin: 0.14
+    min_gap: 0.08
