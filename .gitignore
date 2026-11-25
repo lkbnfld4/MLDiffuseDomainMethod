@@ -9,5 +9,6 @@ dgfparser.log
 
 # generated datasets
 ./data/
+results/
 *.h5
 *.png
