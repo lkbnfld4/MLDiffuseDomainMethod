@@ -1,60 +1,48 @@
+import argparse
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import torch
-from torch import nn
 from torch.utils.data import DataLoader
 
 from physicsml.data.dataset import ThermalDataset
+from physicsml.models import DilatedCNN, UNet2d
 from physicsml.training.losses import evaluate, relative_l2
 from physicsml.training.trainer import Trainer, set_seed
 
-set_seed(1)
+parser = argparse.ArgumentParser(description="Train a 2D PDE surrogate model.")
+parser.add_argument("--model", choices=["cnn", "unet"], default="unet")
+parser.add_argument("--train-splits", nargs="+", default=["train"])
+parser.add_argument("--val-splits", nargs="+", default=["val"])
+args = parser.parse_args()
 
 h5_path = Path("data/thermal_ddm.h5")
+epochs = 1000
 batch_size = 256
-epochs = 300
-run_dir = Path("results/cnn")
+set_seed(1)
 
-train_ds = ThermalDataset(h5_path, "train")
-val_ds = ThermalDataset(h5_path, "val")
+run_dir = Path("results") / f"{args.model}"
+
+train_ds = ThermalDataset(h5_path, args.train_splits)
+val_ds = ThermalDataset(h5_path, args.val_splits)
 
 train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
 val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False)
 
-
 print(f"Train: {len(train_ds)}  Valid: {len(val_ds)}")
 print(f"Train Batches: {len(train_loader)}  Valid Batches: {len(val_loader)}")
 
+if args.model == "cnn":
+    model = DilatedCNN(channels=32)
+elif args.model == "unet":
+    model = UNet2d(base_channels=16)
 
-def conv_block(in_c, out_c, padding=None, dilation=1):
-    if padding is None:
-        # padding = dilation * (kernel_size - 1) // 2
-        padding = dilation
-    return nn.Sequential(
-        nn.Conv2d(
-            in_c, out_c, kernel_size=3, padding=padding, dilation=dilation, bias=False
-        ),
-        nn.BatchNorm2d(out_c),
-        nn.GELU(),
-    )
-
-
-# coprimes
-model = nn.Sequential(
-    conv_block(3, 32, dilation=1),
-    conv_block(32, 32, dilation=2),
-    conv_block(32, 32, dilation=5),
-    conv_block(32, 32, dilation=7),
-    conv_block(32, 32, dilation=11),
-    conv_block(32, 32, dilation=13),
-    nn.Conv2d(32, 1, kernel_size=1),
-)
 print(f"parameters: {sum(p.numel() for p in model.parameters())}")
 
 
 def loss_fn(pred, u, phi, h):
-    return relative_l2(pred, u, (phi >= 0.5).float())
+    # full-box L2.
+    return relative_l2(pred, u, 1.0)
 
 
 trainer = Trainer(
@@ -69,13 +57,13 @@ trainer = Trainer(
     epochs=epochs,
     run_dir=run_dir,
 )
-history = trainer.fit(log_interval=10)
+history = trainer.fit(log_interval=25)
 
-# Load best validation checkpoint and test on ID (1 ball) and OOD (2 & 3 balls)
+# load best checkpoint
 ckpt = torch.load(run_dir / "best.pt", map_location=trainer.device, weights_only=True)
 model.load_state_dict(ckpt["model_state_dict"])
 model.eval()
-print(f"loaded {ckpt['epoch']}: val_l2={ckpt['val_metrics']['rel_l2']:.3e}")
+print(f"Loaded {ckpt['epoch']}: val_l2={ckpt['val_metrics']['rel_l2']:.3e}")
 
 for split in ("test_id", "test_ood_2", "test_ood_3"):
     ds = ThermalDataset(h5_path, split)
