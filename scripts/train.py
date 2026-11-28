@@ -14,6 +14,7 @@ parser = argparse.ArgumentParser(description="Train a 2D PDE surrogate model.")
 parser.add_argument("--model", choices=["cnn", "unet"], default="unet")
 parser.add_argument("--train-splits", nargs="+", default=["train"])
 parser.add_argument("--val-splits", nargs="+", default=["val"])
+parser.add_argument("--tag", default="")
 args = parser.parse_args()
 
 h5_path = Path("data/thermal_ddm.h5")
@@ -21,7 +22,7 @@ epochs = 1000
 batch_size = 256
 set_seed(1)
 
-run_dir = Path("results") / f"{args.model}"
+run_dir = Path("results") / f"{args.model}{args.tag}"
 
 train_ds = ThermalDataset(h5_path, args.train_splits)
 val_ds = ThermalDataset(h5_path, args.val_splits)
@@ -125,4 +126,39 @@ axes[2].set_title("Predicted u")
 fig.colorbar(im, ax=axes[2])
 
 fig.savefig(run_dir / "summary.png", dpi=150)
+plt.close(fig)
+
+# plot OOD examples (test_ood_2 and test_ood_3)
+ood_splits = ("test_ood_2", "test_ood_3")
+fig, axes = plt.subplots(len(ood_splits), 3, figsize=(10, 6), constrained_layout=True)
+
+for row, split in enumerate(ood_splits):
+    ds = ThermalDataset(h5_path, split)
+    x0, u0, _ = ds[0]
+    with torch.no_grad():
+        p0 = model(x0.unsqueeze(0).to(trainer.device)).cpu()[0, 0]
+
+    X = x0[1].numpy()
+    Y = x0[2].numpy()
+    u_np = u0[0].numpy()
+    p_np = p0.numpy()
+    err_np = abs(p_np - u_np)
+    vmin, vmax = u_np.min(), u_np.max()
+
+    im = axes[row, 0].pcolormesh(X, Y, u_np, vmin=vmin, vmax=vmax)
+    axes[row, 0].set_aspect("equal")
+    axes[row, 0].set_title(f"{split}: Data u")
+    fig.colorbar(im, ax=axes[row, 0])
+
+    im = axes[row, 1].pcolormesh(X, Y, p_np, vmin=vmin, vmax=vmax)
+    axes[row, 1].set_aspect("equal")
+    axes[row, 1].set_title(f"{split}: Predicted u")
+    fig.colorbar(im, ax=axes[row, 1])
+
+    im = axes[row, 2].pcolormesh(X, Y, err_np)
+    axes[row, 2].set_aspect("equal")
+    axes[row, 2].set_title(f"{split}: |Error|")
+    fig.colorbar(im, ax=axes[row, 2])
+
+fig.savefig(run_dir / "ood.png", dpi=150)
 plt.close(fig)
