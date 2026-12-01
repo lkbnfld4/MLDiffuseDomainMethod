@@ -12,3 +12,4 @@ dgfparser.log
 results/
 *.h5
 *.png
+!assets/*.png
